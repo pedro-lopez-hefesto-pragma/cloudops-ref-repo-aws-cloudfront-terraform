@@ -295,3 +295,71 @@ run "rechaza_clave_e_id_en_comportamiento_ordenado" {
 
   expect_failures = [var.cloudfront_config]
 }
+
+run "acepta_politica_solo_con_security_headers" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = { only = { security_headers = { content_type_options = {} } } }
+  }
+
+  assert {
+    condition     = toset(keys(aws_cloudfront_response_headers_policy.policy)) == toset(["only"])
+    error_message = "Una política con solo security_headers es válida"
+  }
+}
+
+run "acepta_politica_solo_con_cors" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = { only = { cors = { access_control_allow_credentials = false, access_control_allow_headers = ["*"], access_control_allow_methods = ["GET"], access_control_allow_origins = ["*"] } } }
+  }
+
+  assert {
+    condition     = toset(keys(aws_cloudfront_response_headers_policy.policy)) == toset(["only"])
+    error_message = "Una política con solo cors es válida"
+  }
+}
+
+run "acepta_politica_solo_con_custom_headers" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = { only = { custom_headers = { "x-demo" = { value = "1" } } } }
+  }
+
+  assert {
+    condition     = toset(keys(aws_cloudfront_response_headers_policy.policy)) == toset(["only"])
+    error_message = "Una política con solo custom_headers es válida"
+  }
+}
+
+run "acepta_politica_solo_con_remove_headers" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = { only = { remove_headers = ["Server"] } }
+  }
+
+  assert {
+    condition     = toset(keys(aws_cloudfront_response_headers_policy.policy)) == toset(["only"])
+    error_message = "Una política con solo remove_headers es válida"
+  }
+}
