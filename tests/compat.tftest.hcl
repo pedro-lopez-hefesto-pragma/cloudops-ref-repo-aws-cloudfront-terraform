@@ -28,6 +28,7 @@ variables {
       default_cache_policy_id            = "658327ea-f89d-4fab-a63d-7e88639e58f6"
       default_compress                   = true
       restriction_type                   = "none"
+      viewer_certificate                 = { default = { acm_certificate_arn = "", minimum_protocol_version = "TLSv1", ssl_support_method = "sni-only" } }
       default_response_headers_policy_id = "67f7725c-6f97-4210-82d7-5512b31e9d03"
       ordered_cache_behavior = {
         api = {
