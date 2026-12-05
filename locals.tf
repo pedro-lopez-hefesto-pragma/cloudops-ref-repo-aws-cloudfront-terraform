@@ -32,6 +32,9 @@ locals {
   oac_lambda_names = {
     for k, v in local.lambda_origins : k => "${var.client}-${var.project}-${var.environment}-oac-lambda-${v.cf_key}-${v.lambda_key}"
   }
+  response_headers_policy_names = {
+    for k, v in var.response_headers_policies : k => "${var.client}-${var.project}-${var.environment}-rhp-${k}"
+  }
   cloudfront_names = {
     for k, v in var.cloudfront_config : k => "${var.client}-${var.project}-${var.environment}-cloudfront-${k}"
   }
