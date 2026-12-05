@@ -283,8 +283,8 @@ cloudfront_config = {
 ```
 
 - La política se asocia a un comportamiento con `default_response_headers_policy_key` (comportamiento por defecto) o `response_headers_policy_key` (cada `ordered_cache_behavior`). Se usa la clave y no el output porque la política y la distribución viven en el mismo módulo: pasar `module.<x>.response_headers_policy_ids[...]` como entrada del propio módulo sería una dependencia circular. El output sirve para asociarlas desde fuera (por ejemplo, otra distribución).
-- La clave y el id son excluyentes en un mismo comportamiento (la validación lo rechaza); una clave que no existe en `response_headers_policies` falla en el plan con "Invalid index".
-- Los defaults de `override` (`true`) y de `origin_override` (`true`) son los de uso habitual; `xss_protection` no admite `mode_block` y `report_uri` a la vez.
+- La clave y el id son excluyentes en un mismo comportamiento (la validación lo rechaza); una clave que no existe en `response_headers_policies` se rechaza en el plan con un mensaje propio (`precondition` en la distribución, requiere Terraform >= 1.2).
+- Los defaults de `override` (`true`) y de `origin_override` (`true`) son los de uso habitual. En `xss_protection`, `report_uri` no se puede usar con `mode_block = true` (según la documentación del API de CloudFront; no probado contra AWS). `security_headers = {}` cuenta como política vacía y `remove_headers` no admite repetidos.
 - No se incluye `server_timing_headers_config`.
 
 ### Ejemplos de Uso
