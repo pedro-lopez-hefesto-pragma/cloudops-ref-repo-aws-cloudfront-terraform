@@ -98,9 +98,12 @@ variable "cloudfront_config" {
     default_viewer_protocol_policy     = string
     default_cache_policy_id            = string
     default_response_headers_policy_id = optional(string, "")
-    default_response_headers_policy_key = optional(string, null) # Clave de una política de response_headers_policies (excluyente con default_response_headers_policy_id)
     default_origin_request_policy_id   = optional(string, "")
     default_compress                   = bool
+
+    # Clave de una política de response_headers_policies (excluyente con default_response_headers_policy_id)
+    default_response_headers_policy_key = optional(string, null)
+
     default_function_association = optional(map(object({
       event_type   = string
       function_arn = string
@@ -119,8 +122,11 @@ variable "cloudfront_config" {
       cache_policy_id            = string
       origin_request_policy_id   = optional(string, "")
       response_headers_policy_id = optional(string, "")
-      response_headers_policy_key = optional(string, null) # Clave de una política de response_headers_policies (excluyente con response_headers_policy_id)
       compress                   = bool
+
+      # Clave de una política de response_headers_policies (excluyente con response_headers_policy_id)
+      response_headers_policy_key = optional(string, null)
+
       function_association = optional(map(object({
         event_type   = string
         function_arn = string
@@ -331,9 +337,15 @@ variable "response_headers_policies" {
   validation {
     condition = length([
       for k, p in var.response_headers_policies : k
-      if p.security_headers == null && p.cors == null && length(p.custom_headers) == 0 && length(p.remove_headers) == 0
+      if p.cors == null && length(p.custom_headers) == 0 && length(p.remove_headers) == 0 && (
+        p.security_headers == null ? true : (
+          p.security_headers.strict_transport_security == null && p.security_headers.content_type_options == null &&
+          p.security_headers.frame_options == null && p.security_headers.referrer_policy == null &&
+          p.security_headers.xss_protection == null && p.security_headers.content_security_policy == null
+        )
+      )
     ]) == 0
-    error_message = "Cada política de response_headers_policies debe definir al menos security_headers, cors, custom_headers o remove_headers."
+    error_message = "Cada política de response_headers_policies debe definir al menos un encabezado de security_headers (security_headers = {} cuenta como vacío), cors, custom_headers o remove_headers."
   }
 
   validation {
@@ -341,10 +353,18 @@ variable "response_headers_policies" {
       for k, p in var.response_headers_policies : k
       if p.security_headers == null ? false : (
         p.security_headers.xss_protection == null ? false : (
-          p.security_headers.xss_protection.mode_block != null && p.security_headers.xss_protection.report_uri != null
+          p.security_headers.xss_protection.mode_block == true && p.security_headers.xss_protection.report_uri != null
         )
       )
     ]) == 0
-    error_message = "En xss_protection, mode_block y report_uri no se pueden definir a la vez."
+    error_message = "En xss_protection, report_uri no se puede usar con mode_block = true."
+  }
+
+  validation {
+    condition = length([
+      for k, p in var.response_headers_policies : k
+      if length(distinct(p.remove_headers)) != length(p.remove_headers)
+    ]) == 0
+    error_message = "remove_headers no puede tener encabezados repetidos."
   }
 }

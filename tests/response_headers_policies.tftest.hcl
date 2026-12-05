@@ -363,3 +363,230 @@ run "acepta_politica_solo_con_remove_headers" {
     error_message = "Una política con solo remove_headers es válida"
   }
 }
+
+run "acepta_xss_con_report_uri_y_mode_block_false" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = {
+      sec  = { security_headers = { xss_protection = { protection = true, mode_block = false, report_uri = "https://example.com/r" } } }
+      cors = { remove_headers = ["Server"] }
+    }
+  }
+
+  assert {
+    condition     = toset(keys(aws_cloudfront_response_headers_policy.policy)) == toset(["cors", "sec"])
+    error_message = "report_uri con mode_block = false es válido (AWS solo rechaza report_uri con mode_block = true)"
+  }
+}
+
+run "acepta_xss_con_report_uri_sin_mode_block" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = {
+      sec  = { security_headers = { xss_protection = { protection = true, report_uri = "https://example.com/r" } } }
+      cors = { remove_headers = ["Server"] }
+    }
+  }
+
+  assert {
+    condition     = toset(keys(aws_cloudfront_response_headers_policy.policy)) == toset(["cors", "sec"])
+    error_message = "report_uri sin mode_block es válido"
+  }
+}
+
+run "rechaza_security_headers_vacio" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = {
+      sec  = { security_headers = {} }
+      cors = { remove_headers = ["Server"] }
+    }
+  }
+
+  expect_failures = [var.response_headers_policies]
+}
+
+run "security_headers_vacio_junto_a_otro_bloque_no_genera_bloque_vacio" {
+  command = apply
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = {
+      sec  = { security_headers = {}, remove_headers = ["Server"] }
+      cors = { remove_headers = ["Server"] }
+    }
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_response_headers_policy.policy["sec"].security_headers_config) == 0 && length(aws_cloudfront_response_headers_policy.policy["sec"].remove_headers_config) == 1
+    error_message = "security_headers = {} no debe generar un security_headers_config vacío"
+  }
+}
+
+run "rechaza_remove_headers_repetidos" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = {
+      sec  = { remove_headers = ["Server", "Server"] }
+      cors = { remove_headers = ["Server"] }
+    }
+  }
+
+  expect_failures = [var.response_headers_policies]
+}
+
+run "atributos_opcionales_de_security_headers_y_cors" {
+  command = apply
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    response_headers_policies = {
+      sec = {
+        security_headers = {
+          strict_transport_security = { access_control_max_age_sec = 600, preload = true, override = false }
+          frame_options             = { frame_option = "SAMEORIGIN", override = false }
+          xss_protection            = { protection = true, report_uri = "https://example.com/r", override = false }
+          content_security_policy   = { content_security_policy = "default-src 'self'", override = false }
+        }
+      }
+      cors = {
+        cors = {
+          access_control_allow_credentials = true
+          access_control_allow_headers     = ["*"]
+          access_control_allow_methods     = ["GET"]
+          access_control_allow_origins     = ["https://app.example.com"]
+          origin_override                  = false
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = aws_cloudfront_response_headers_policy.policy["sec"].security_headers_config[0].strict_transport_security[0].preload == true && aws_cloudfront_response_headers_policy.policy["sec"].security_headers_config[0].strict_transport_security[0].override == false
+    error_message = "preload y override de HSTS se pasan"
+  }
+
+  assert {
+    condition     = aws_cloudfront_response_headers_policy.policy["sec"].security_headers_config[0].frame_options[0].override == false && aws_cloudfront_response_headers_policy.policy["sec"].security_headers_config[0].content_security_policy[0].override == false
+    error_message = "override de frame_options y de CSP se pasan"
+  }
+
+  assert {
+    condition     = aws_cloudfront_response_headers_policy.policy["sec"].security_headers_config[0].xss_protection[0].report_uri == "https://example.com/r" && aws_cloudfront_response_headers_policy.policy["sec"].security_headers_config[0].xss_protection[0].override == false
+    error_message = "report_uri y override de xss_protection se pasan"
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_response_headers_policy.policy["cors"].cors_config[0].access_control_expose_headers) == 0 && aws_cloudfront_response_headers_policy.policy["cors"].cors_config[0].origin_override == false && aws_cloudfront_response_headers_policy.policy["cors"].cors_config[0].access_control_allow_credentials == true
+    error_message = "Sin access_control_expose_headers no se genera el bloque; origin_override y allow_credentials se pasan"
+  }
+}
+
+run "rechaza_clave_inexistente_en_el_comportamiento_por_defecto" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    cloudfront_config = {
+      site = {
+        oac_description                     = "OAC demo"
+        oac_origin                          = "s3"
+        oac_signing_behavior                = "always"
+        oac_signing_protocol                = "sigv4"
+        comment                             = "demo"
+        default_root_object                 = "index.html"
+        enabled                             = true
+        http_version                        = "http2"
+        price_class                         = "PriceClass_100"
+        s3_origin                           = { web = { domain_name = "acme-demo-dev-s3-web.s3.us-east-1.amazonaws.com" } }
+        default_allowed_methods             = ["GET", "HEAD"]
+        default_cached_methods              = ["GET", "HEAD"]
+        default_target_origin               = "web"
+        default_viewer_protocol_policy      = "redirect-to-https"
+        default_cache_policy_id             = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+        default_compress                    = true
+        restriction_type                    = "none"
+        viewer_certificate                  = { default = { acm_certificate_arn = "", minimum_protocol_version = "TLSv1", ssl_support_method = "sni-only" } }
+        default_response_headers_policy_key = "nope"
+      }
+    }
+  }
+
+  expect_failures = [aws_cloudfront_distribution.cloudfront]
+}
+
+run "rechaza_clave_inexistente_en_comportamiento_ordenado" {
+  command = plan
+
+  providers = {
+    aws.project = aws
+  }
+
+  variables {
+    cloudfront_config = {
+      site = {
+        oac_description                = "OAC demo"
+        oac_origin                     = "s3"
+        oac_signing_behavior           = "always"
+        oac_signing_protocol           = "sigv4"
+        comment                        = "demo"
+        default_root_object            = "index.html"
+        enabled                        = true
+        http_version                   = "http2"
+        price_class                    = "PriceClass_100"
+        s3_origin                      = { web = { domain_name = "acme-demo-dev-s3-web.s3.us-east-1.amazonaws.com" } }
+        default_allowed_methods        = ["GET", "HEAD"]
+        default_cached_methods         = ["GET", "HEAD"]
+        default_target_origin          = "web"
+        default_viewer_protocol_policy = "redirect-to-https"
+        default_cache_policy_id        = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+        default_compress               = true
+        restriction_type               = "none"
+        viewer_certificate             = { default = { acm_certificate_arn = "", minimum_protocol_version = "TLSv1", ssl_support_method = "sni-only" } }
+        ordered_cache_behavior = {
+          api = {
+            path_pattern                = "/api/*"
+            allowed_methods             = ["GET", "HEAD"]
+            cached_methods              = ["GET", "HEAD"]
+            target_origin_id            = "web"
+            viewer_protocol_policy      = "https-only"
+            cache_policy_id             = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+            response_headers_policy_key = "nope"
+            compress                    = true
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [aws_cloudfront_distribution.cloudfront]
+}

@@ -57,7 +57,7 @@ resource "aws_cloudfront_response_headers_policy" "policy" {
   comment  = each.value.comment
 
   dynamic "security_headers_config" {
-    for_each = each.value.security_headers == null ? [] : [each.value.security_headers]
+    for_each = local.response_headers_policy_security[each.key]
     content {
       dynamic "strict_transport_security" {
         for_each = security_headers_config.value.strict_transport_security == null ? [] : [security_headers_config.value.strict_transport_security]
@@ -345,6 +345,16 @@ resource "aws_cloudfront_distribution" "cloudfront" {
     geo_restriction {
       restriction_type = each.value.restriction_type
       locations        = each.value.geo_restriction_locations
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition = alltrue(concat(
+        [each.value.default_response_headers_policy_key == null ? true : contains(keys(var.response_headers_policies), each.value.default_response_headers_policy_key)],
+        [for b in values(each.value.ordered_cache_behavior) : b.response_headers_policy_key == null ? true : contains(keys(var.response_headers_policies), b.response_headers_policy_key)]
+      ))
+      error_message = "default_response_headers_policy_key y response_headers_policy_key deben ser claves de response_headers_policies."
     }
   }
 
